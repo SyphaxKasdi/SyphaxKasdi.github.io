@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Top-Down Pixel Quest — by Syphax</title>
+<style>
+  :root{
+    --bg:#101018;
+    --panel:#0f1724;
+    --accent:#ffd166;
+    --muted:#9aa4b2;
+    --hp:#e63946;
+    --hp-back:#3a3a3a;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    background:linear-gradient(180deg,#071028 0%, #0a1626 100%);
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    color:#e6eef5;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
+  #container{
+    display:flex;
+    gap:12px;
+    padding:12px;
+    align-items:flex-start;
+    justify-content:center;
+  }
+
+  /* Game panel */
+  #game-panel{
+    background:linear-gradient(180deg,#0b1220,#07121b);
+    border-radius:12px;
+    padding:8px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+    display:flex;
+    flex-direction:column;
+  }
+
+  canvas#game {
+    image-rendering: pixelated;
+    border-radius:6px;
+    background: linear-gradient(#4b7b3b,#2f5e2d);
+    display:block;
+    width:800px;  /* scaled size */
+    height:600px;
+  }
+  /* Mini UI */
+  #hud {
+    display:flex;
+    gap:12px;
+    margin-top:8px;
+    align-items:center;
+  }
+  .panel {
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+    padding:8px;
+    border-radius:8px;
+    min-width:120px;
+  }
+  #stats { min-width:320px; }
+
+  .hpbar {
+    background:var(--hp-back);
+    border-radius:8px;
+    overflow:hidden;
+    height:14px;
+    width:100%;
+  }
+  .hpbar > .fill {
+    height:100%;
+    background: linear-gradient(90deg,#ff7b7b,#ff3b3b);
+    width: 100%;
+    transition: width 0.15s linear;
+  }
+  #minimap {
+    background:#00120a;
+    border-radius:6px;
+    width:160px;
+    height:120px;
+    image-rendering: pixelated;
+  }
+  #controls {
+    font-size:12px;
+    color:var(--muted);
+    line-height:1.3;
+  }
+
+  /* Start / Overlay screens */
+  .overlay {
+    position: absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: linear-gradient(180deg, rgba(0,0,0,0.6), rgba(0,0,0,0.75));
+    z-index:20;
+  }
+  #ui-overlay {
+    position:relative;
+    width:840px;
+    height:620px;
+    pointer-events:none;
+  }
+  .card {
+    pointer-events:auto;
+    background: linear-gradient(180deg,#071428,#0b1b2a);
+    padding:18px;
+    border-radius:10px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.6);
+    color:#e6eef5;
+  }
+  .title {
+    font-size:28px;
+    font-weight:700;
+    color:var(--accent);
+    margin-bottom:6px;
+  }
+  .muted { color:var(--muted); font-size:13px; }
+
+  button.primary {
+    background: linear-gradient(180deg,#ffd166,#ffb703);
+    border:none;
+    padding:10px 16px;
+    border-radius:8px;
+    font-weight:700;
+    cursor:pointer;
+    box-shadow: 0 8px 18px rgba(255,177,3,0.18);
+    margin-top:8px;
+  }
+  button.ghost {
+    background:transparent;
+    border:1px solid rgba(255,255,255,0.08);
+    padding:8px 12px;
+    border-radius:8px;
+    color:var(--muted);
+    margin-left:8px;
+    cursor:pointer;
+  }
+
+  /* Score / Game over */
+  #gameover-card, #victory-card {
+    text-align:center;
+  }
+  .small { font-size:13px; color:var(--muted); }
+
+  /* responsive */
+  @media (max-width:900px){
+    canvas#game{ width:640px; height:480px; }
+    #ui-overlay{ width:680px; height:500px; }
+  }
+
+  footer.note {
+    color:var(--muted);
+    font-size:12px;
+    margin-top:8px;
+  }
+</style>
+</head>
+<body>
+<div id="container">
+  <div id="game-panel">
+    <div style="position:relative">
+      <canvas id="game" width="640" height="480"></canvas>
+      <div id="ui-overlay" class="overlay" style="display:flex">
+        <div class="card" id="start-card">
+          <div class="title">Top-Down Pixel Quest</div>
+          <div class="muted">Vue de dessus • Pixel 32×32 • Grande carte • Boss final</div>
+          <p style="margin-top:10px">Contrôles principaux: <strong>Z Q S D</strong> • Attaque: <strong>clic</strong> / <strong>J</strong> / <strong>ESPACE</strong> • Dash: <strong>K</strong> / <strong>Shift</strong></p>
+          <p class="small">- Ramassez pickups (soin, ammo, améliorations). • Score + highscore sauvegardés localement.</p>
+          <div style="margin-top:10px">
+            <button class="primary" id="start-btn">Start the Quest</button>
+            <button class="ghost" id="toggle-sound">Musique: ON</button>
+          </div>
+          <p class="small" style="margin-top:10px">Fait par <strong>Syphax</strong> — Amuse-toi !</p>
+        </div>
+
+        <div class="card" id="gameover-card" style="display:none">
+          <div class="title">Game Over</div>
+          <div id="go-score" class="muted">Score: 0</div>
+          <div style="margin-top:12px">
+            <button class="primary" id="restart-btn">Restart</button>
+            <button class="ghost" id="to-menu-btn">Back to Menu</button>
+          </div>
+          <p class="small" style="margin-top:10px">Highscore: <span id="go-high">0</span></p>
+        </div>
+
+        <div class="card" id="victory-card" style="display:none">
+          <div class="title">Victoire !</div>
+          <div id="victory-score" class="muted">Score: 0</div>
+          <p class="small">Tu as vaincu le boss. Bien joué !</p>
+          <div style="margin-top:12px">
+            <button class="primary" id="next-btn">Rejouer</button>
+            <button class="ghost" id="to-menu2-btn">Menu</button>
+          </div>
+          <p class="small" style="margin-top:8px">Highscore: <span id="vic-high">0</span></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud">
+      <div class="panel" id="stats">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong id="player-name">Héros</strong></div>
+          <div class="small">Score: <strong id="score">0</strong> • HS: <strong id="highscore">0</strong></div>
+        </div>
+        <div style="margin-top:8px">Vie</div>
+        <div class="hpbar" style="margin-top:6px"><div class="fill" id="hp-fill" style="width:100%"></div></div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px">
+          <div class="small">Ammo: <span id="ammo">10</span></div>
+          <div class="small">Dash: <span id="dash-cd">Ready</span></div>
+        </div>
+      </div>
+
+      <div class="panel" id="minimap-panel">
+        <canvas id="minimap" width="160" height="120"></canvas>
+        <div class="small" style="margin-top:6px">Mini-map</div>
+      </div>
+
+      <div class="panel" id="controls">
+        <div><strong>Commandes</strong></div>
+        <div class="small" style="margin-top:6px">Déplacements: Z Q S D</div>
+        <div class="small">Attaque: clic / J / Espace</div>
+        <div class="small">Dash: K / Shift • Pause: P</div>
+      </div>
+    </div>
+
+    <footer class="note" style="padding:8px">Astuce: Explore pour trouver les améliorations et le boss final — Bonne chance !</footer>
+  </div>
+</div>
+
+<script>
+/* =========================
+   Top-Down Pixel Quest
+   Single-file HTML game
+   ========================= */
+
+(() => {
+  /* ---------- Config ---------- */
+  const TILE = 32;                 // base tile size (px)
+  const VIEW_W = 20;               // tiles visible (width)
+  const VIEW_H = 15;               // tiles visible (height)
+  const CANVAS_W = TILE * VIEW_W;  // 640
+  const CANVAS_H = TILE * VIEW_H;  // 480
+
+  const mapCols = 60;              // large map
+  const mapRows = 40;
+
+  const playerSpeed = 140;         // px/s base
+  const sprintMultiplier = 1.6;
+  const dashSpeed = 520;
+  const dashDuration = 0.18;       // seconds
+  const dashCooldown = 2.0;        // seconds
+
+  const enemyTypes = {
+    melee: {hp: 20, speed: 60, score: 10},
+    shooter: {hp: 12, speed: 45, score: 12, shotInterval: 1.8},
+    tank: {hp: 60, speed: 28, score: 25}
+  };
+
+  /* ---------- Game state ---------- */
+  const canvas = document.getElementById('game');
+  canvas.width = CANVAS_W; canvas.height = CANVAS_H;
+  const ctx = canvas.getContext('2d');
+
+  const miniCanvas = document.getElementById('minimap');
+  const miniCtx = miniCanvas.getContext('2d');
+
+  let keys = {};
+  let mouse = {x:0,y:0,down:false};
+  let lastTime = performance.now();
+  let running = false;
+  let paused = false;
+
+  // Map: 0 = ground, 1 = wall, 2 = water (slower)
+  let map = [];
+
+  // Entities
+  let player, bullets = [], enemies = [], pickups = [], enemyBullets = [];
+  let score = 0, highscore = 0;
+
+  // UI / overlay
+  const startCard = document.getElementById('start-card');
+  const startBtn = document.getElementById('start-btn');
+  const toggleSoundBtn = document.getElementById('toggle-sound');
+  const goCard = document.getElementById('gameover-card');
+  const vicCard = document.getElementById('victory-card');
+  const restartBtn = document.getElementById('restart-btn');
+  const toMenuBtn = document.getElementById('to-menu-btn');
+  const nextBtn = document.getElementById('next-btn');
+  const toMenu2Btn = document.getElementById('to-menu2-btn');
+  const scoreEl = document.getElementById('score');
+  const highEl = document.getElementById('highscore');
+  const hpFill = document.getElementById('hp-fill');
+  const ammoEl = document.getElementById('ammo');
+  const dashCdEl = document.getElementById('dash-cd');
+
+  /* ---------- Audio (simple) ---------- */
+  let audioEnabled = true;
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioEnabled) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  function beep(freq=440, time=0.08, type='sine', vol=0.08) {
+    if (!audioEnabled) return;
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.value = vol;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + time);
+  }
+  // Simple background loop (subtle)
+  let bgOscL = null;
+  function startMusic() {
+    if (!audioEnabled || !audioCtx) return;
+    // create a slow pad with two detuned oscillators
+    stopMusic();
+    bgOscL = {nodes:[]};
+    const master = audioCtx.createGain();
+    master.gain.value = 0.02;
+    master.connect(audioCtx.destination);
+    const o1 = audioCtx.createOscillator();
+    const o2 = audioCtx.createOscillator();
+    o1.type = 'sine'; o2.type='sine';
+    o1.frequency.value = 220; o2.frequency.value = 330;
+    const g1 = audioCtx.createGain(); g1.gain.value = 1;
+    o1.connect(g1); g1.connect(master);
+    o2.connect(master);
+    o1.start(); o2.start();
+    bgOscL.nodes.push(o1,o2,master);
+  }
+  function stopMusic() {
+    if (!bgOscL) return;
+    bgOscL.nodes.forEach(n => {
+      try { if (n.stop) n.stop(); else n.disconnect(); } catch(e){}
+    });
+    bgOscL = null;
+  }
+
+  toggleSoundBtn.addEventListener('click', ()=>{
+    audioEnabled = !audioEnabled;
+    toggleSoundBtn.textContent = 'Musique: ' + (audioEnabled ? 'ON' : 'OFF');
+    if (audioEnabled) {
+      ensureAudio(); startMusic();
+    } else { stopMusic(); if(audioCtx) audioCtx.close(); audioCtx = null; }
+  });
+
+  /* ---------- Utilities ---------- */
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+  function rnd(min,max){ return Math.random()*(max-min)+min; }
+  function dist(a,b){ const dx=a.x-b.x, dy=a.y-b.y; return Math.hypot(dx,dy); }
+
+  /* ---------- Map generation ---------- */
+  function generateMap(){
+    map = new Array(mapRows);
+    for (let r=0;r<mapRows;r++){
+      map[r] = new Array(mapCols).fill(0);
+    }
+    // add borders
+    for (let r=0;r<mapRows;r++){
+      map[r][0]=1; map[r][mapCols-1]=1;
+    }
+    for (let c=0;c<mapCols;c++){
+      map[0][c]=1; map[mapRows-1][c]=1;
+    }
+
+    // random walls + patches of water
+    for (let i=0;i<300;i++){
+      let w = Math.floor(rnd(1,6));
+      let h = Math.floor(rnd(1,6));
+      let rr = Math.floor(rnd(2,mapRows-6));
+      let cc = Math.floor(rnd(2,mapCols-6));
+      let t = Math.random() < 0.2 ? 2 : 1; // some water patches smaller
+      for (let r=rr;r<rr+h && r<mapRows-1;r++){
+        for (let c=cc;c<cc+w && c<mapCols-1;c++){
+          if (Math.random()<0.92) map[r][c]=t;
+        }
+      }
+    }
+
+    // center open area for spawn & boss room
+    const cx = Math.floor(mapCols/2), cy = Math.floor(mapRows/2);
+    for (let r=cy-6;r<cy+6;r++){
+      for (let c=cx-10;c<cx+10;c++){
+        if (r>0 && r<mapRows && c>0 && c<mapCols) map[r][c]=0;
+      }
+    }
+    // boss lair walls
+    for (let r=cy-8;r<cy+8;r++){
+      map[r][cx-12]=1; map[r][cx+12]=1;
+    }
+    for (let c=cx-12;c<cx+12;c++){
+      map[cy-8][c]=1; map[cy+8][c]=1;
+    }
+  }
+
+  /* ---------- Sprites (pixel art simple) ---------- */
+  // We'll create small sprite canvases for player and enemy animations (simple rectangular pixel frames)
+  function makeSprite(w,h, drawFn) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    drawFn(g, w, h);
+    return c;
+  }
+
+  // Player sprite frames (idle/walk/attack) as colored rectangles to simulate pixel art
+  const playerSprites = {
+    idle: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#0ca5ff'; g.fillRect(6,6,20,20);
+      g.fillStyle='#012a3a'; g.fillRect(10,10,12,12);
+    }),
+    walk1: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#12b7ff'; g.fillRect(6,6,20,20);
+      g.fillStyle='#012a3a'; g.fillRect(9,11,12,10);
+    }),
+    walk2: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#0ca5ff'; g.fillRect(6,6,20,20);
+      g.fillStyle='#012a3a'; g.fillRect(11,11,12,10);
+    }),
+    attack: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#00e1ff'; g.fillRect(4,4,24,24);
+      g.fillStyle='#ffdd57'; g.fillRect(22,14,8,4); // attack slash/gun glow
+    }),
+    dash: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#8be9ff'; g.fillRect(4,4,24,24);
+      g.fillStyle='rgba(255,255,255,0.3)'; g.fillRect(0,12,32,8);
+    })
+  };
+
+  // Enemy simple sprites
+  const enemySprites = {
+    melee: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#ff8b6b'; g.fillRect(6,6,20,20);
+      g.fillStyle='#6a1b0c'; g.fillRect(10,12,12,12);
+    }),
+    shooter: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#b6ff7a'; g.fillRect(6,6,20,20);
+      g.fillStyle='#2d4a05'; g.fillRect(14,12,8,8);
+    }),
+    tank: makeSprite(32,32,(g,w,h)=>{
+      g.fillStyle='#c4c6ff'; g.fillRect(4,4,24,24);
+      g.fillStyle='#37398f'; g.fillRect(8,18,16,6);
+    })
+  };
+
+  /* ---------- Entities ---------- */
+  function makePlayer(x,y){
+    return {
+      x,y,
+      w:28,h:28,
+      vx:0,vy:0,
+      hp:100,
+      maxHp:100,
+      ammo:12,
+      facing:0,
+      score:0,
+      dashCooldown:0,
+      dashTime:0,
+      dashDirection:null,
+      animTimer:0,
+      animFrame:0,
+      attacking:false,
+      attackTimer:0
+    };
+  }
+
+  function spawnEnemy(type, x,y){
+    const t = JSON.parse(JSON.stringify(enemyTypes[type] || enemyTypes.melee));
+    const e = {
+      id: Date.now() + Math.random(),
+      type,
+      x,y,w:28,h:28,
+      hp: t.hp,
+      maxHp: t.hp,
+      speed: t.speed,
+      score: t.score,
+      shotTimer: rnd(0, t.shotInterval || 0),
+      anger: 0 // for behavior
+    };
+    enemies.push(e);
+    return e;
+  }
+
+  function spawnEnemiesWave(centerX, centerY, count=8){
+    for (let i=0;i<count;i++){
+      const t = Math.random() < 0.6 ? 'melee' : (Math.random()<0.5?'shooter':'tank');
+      const angle = Math.random()*Math.PI*2;
+      const r = rnd(140,260);
+      spawnEnemy(t, centerX + Math.cos(angle)*r, centerY + Math.sin(angle)*r);
+    }
+  }
+
+  function spawnPickups(){
+    // scatter pickups across the map
+    pickups = [];
+    for (let i=0;i<25;i++){
+      const px = Math.floor(rnd(2,mapCols-2))*TILE + TILE/2;
+      const py = Math.floor(rnd(2,mapRows-2))*TILE + TILE/2;
+      const kind = Math.random() < 0.5 ? 'hp' : (Math.random() < 0.5 ? 'ammo' : 'upgrade');
+      pickups.push({id:i, x:px,y:py, kind, w:18,h:18});
+    }
+    // boss key pickup near lair entry
+    const cx = Math.floor(mapCols/2)*TILE, cy = Math.floor(mapRows/2)*TILE;
+    pickups.push({id:999, x:cx+TILE*6, y:cy, kind:'bossKey', w:18,h:18});
+  }
+
+  /* ---------- Utility: tile collision ---------- */
+  function tileAt(px,py){
+    const c = Math.floor(px / TILE), r = Math.floor(py / TILE);
+    if (r<0 || r>=mapRows || c<0 || c>=mapCols) return 1;
+    return map[r][c];
+  }
+  function isObstacleAt(px,py){
+    const t = tileAt(px,py);
+    return t === 1;
+  }
+
+  /* ---------- Raycast movement helper ---------- */
+  function moveEntity(entity, dx, dy, dt){
+    // attempt movement with collision against walls
+    const step = Math.max(2, Math.ceil(Math.hypot(dx,dy) / TILE));
+    let nx = entity.x, ny = entity.y;
+    for (let s=1;s<=step;s++){
+      const tx = entity.x + dx * (s/step);
+      const ty = entity.y + dy * (s/step);
+      // bounding box corners
+      const halfW = entity.w/2, halfH = entity.h/2;
+      const corners = [
+        {x:tx-halfW, y:ty-halfH},
+        {x:tx+halfW, y:ty-halfH},
+        {x:tx-halfW, y:ty+halfH},
+        {x:tx+halfW, y:ty+halfH}
+      ];
+      let blocked = false;
+      for (const c of corners){
+        if (isObstacleAt(c.x, c.y)) { blocked = true; break; }
+      }
+      if (!blocked){ nx = tx; ny = ty; }
+      else break;
+    }
+    entity.x = nx; entity.y = ny;
+  }
+
+  /* ---------- Game flow: start/restart ---------- */
+  function readHighscore(){
+    const h = parseInt(localStorage.getItem('tdpq_high') || '0', 10);
+    highscore = isNaN(h)?0:h;
+    highEl.textContent = highscore;
+    document.getElementById('go-high').textContent = highscore;
+    document.getElementById('vic-high').textContent = highscore;
+  }
+
+  function saveHighscore(){
+    if (score > highscore) {
+      localStorage.setItem('tdpq_high', String(score));
+      highscore = score;
+      highEl.textContent = highscore;
+      document.getElementById('go-high').textContent = highscore;
+      document.getElementById('vic-high').textContent = highscore;
+    }
+  }
+
+  function startGame(){
+    // prepare
+    generateMap();
+    bullets = []; enemies = []; pickups = []; enemyBullets = [];
+    spawnPickups();
+
+    const startX = TILE*4 + TILE/2;
+    const startY = TILE*4 + TILE/2;
+    player = makePlayer(startX, startY);
+    score = 0;
+    readHighscore();
+    scoreEl.textContent = score;
+    ammoEl.textContent = player.ammo;
+
+    // spawn some enemies around
+    spawnEnemiesWave(startX, startY, 10);
+
+    // boss (strong enemy) placed in lair center
+    const bx = Math.floor(mapCols/2)*TILE;
+    const by = Math.floor(mapRows/2)*TILE;
+    const boss = spawnEnemy('tank', bx, by);
+    boss.hp = 220; boss.maxHp = 220; boss.isBoss = true;
+    boss.score = 300;
+
+    // start
+    startCard.style.display = 'none';
+    goCard.style.display = 'none';
+    vicCard.style.display = 'none';
+    running = true;
+    paused = false;
+    lastTime = performance.now();
+    ensureAudio(); if (audioEnabled) startMusic();
+    requestAnimationFrame(loop);
+    beep(640,0.06,'square',0.08);
+  }
+
+  function gameOver(){
+    running = false;
+    saveHighscore();
+    document.getElementById('go-score').textContent = 'Score: ' + score;
+    goCard.style.display = 'block';
+    startCard.style.display = 'none';
+    vicCard.style.display = 'none';
+    stopMusic();
+    beep(120,0.4,'sine',0.12);
+  }
+  function victory(){
+    running = false;
+    saveHighscore();
+    vicCard.style.display = 'block';
+    startCard.style.display = 'none';
+    goCard.style.display = 'none';
+    document.getElementById('victory-score').textContent = 'Score: ' + score;
+    stopMusic();
+    // fanfare
+    beep(880,0.08,'sine',0.06); beep(1320,0.12,'sine',0.08);
+  }
+
+  // Hook UI
+  startBtn.addEventListener('click', ()=> {
+    // resume audio context on user gesture
+    if (!audioCtx && audioEnabled) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){}
+    }
+    startGame();
+  });
+  restartBtn.addEventListener('click', ()=> startGame());
+  nextBtn.addEventListener('click', ()=> startGame());
+  toMenuBtn.addEventListener('click', ()=> { startCard.style.display='block'; goCard.style.display='none'; vicCard.style.display='none'; });
+  toMenu2Btn.addEventListener('click', ()=> { startCard.style.display='block'; vicCard.style.display='none'; });
+
+  /* ---------- Input ---------- */
+  window.addEventListener('keydown', e => {
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === 'P' || e.key === 'p') {
+      paused = !paused;
+      if (!paused && running) { lastTime = performance.now(); requestAnimationFrame(loop); }
+    }
+  });
+  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    mouse.x = (e.clientX - rect.left) * scaleX;
+    mouse.y = (e.clientY - rect.top) * scaleY;
+  });
+  canvas.addEventListener('mousedown', e => { mouse.down = true; if (running) playerAttack(); });
+  canvas.addEventListener('mouseup', e => { mouse.down = false; });
+
+  function playerAttack(){
+    if (!player || player.attackTimer > 0) return;
+    // shoot bullet toward mouse
+    if (player.ammo <= 0) { beep(180,0.06,'triangle',0.06); return; }
+    const dirx = mouse.x - CANVAS_W/2;
+    const diry = mouse.y - CANVAS_H/2;
+    const len = Math.hypot(dirx,diry) || 1;
+    const nx = dirx/len, ny = diry/len;
+    const b = { x: player.x + nx*18, y: player.y + ny*18, vx: nx*420, vy: ny*420, owner:'player', life:1.6, w:6,h:6};
+    bullets.push(b);
+    player.ammo = Math.max(0, player.ammo - 1);
+    player.attackTimer = 0.18;
+    player.attacking = true;
+    beep(1200,0.06,'square',0.08);
+  }
+
+  /* dash */
+  function tryDash(){
+    const now = performance.now()/1000;
+    if (!player || player.dashCooldown > 0 || player.dashTime>0) return;
+    const dir = {x:0,y:0};
+    if (keys['z']||keys['w']||keys['arrowup']) dir.y -= 1;
+    if (keys['s']||keys['arrowdown']) dir.y += 1;
+    if (keys['q']||keys['a']||keys['arrowleft']) dir.x -= 1;
+    if (keys['d']||keys['arrowright']) dir.x += 1;
+    let mag = Math.hypot(dir.x, dir.y);
+    if (mag===0) {
+      // dash forward based on facing
+      dir.x = Math.cos(player.facing); dir.y = Math.sin(player.facing);
+      mag = 1;
+    }
+    player.dashDirection = {x:dir.x/mag, y:dir.y/mag};
+    player.dashTime = dashDuration;
+    player.dashCooldown = dashCooldown;
+    beep(1400,0.06,'sawtooth',0.08);
+  }
+
+  /* ---------- Enemy behavior ---------- */
+  function updateEnemies(dt){
+    const px = player.x, py = player.y;
+    for (let i=enemies.length-1;i>=0;i--){
+      const e = enemies[i];
+      const dx = px - e.x, dy = py - e.y;
+      const d = Math.hypot(dx,dy);
+      // behavior based on type
+      if (e.type === 'melee' || e.type==='tank'){
+        // move towards player unless close
+        if (d > 32){
+          const nx = dx/d, ny = dy/d;
+          moveEntity(e, nx*e.speed*dt, ny*e.speed*dt, dt);
+        } else {
+          // attack melee: damage when colliding
+          if (d < 28 && Math.random() < 0.02) {
+            player.hp -= 6; beep(120,0.06,'triangle',0.08);
+          }
+        }
+      }
+      if (e.type === 'shooter'){
+        // maintain distance, sometimes shoot
+        const prefer = 180;
+        if (d > prefer) {
+          const nx = dx/d, ny = dy/d;
+          moveEntity(e, nx*e.speed*dt, ny*e.speed*dt, dt);
+        } else if (d < prefer*0.6){
+          // retreat
+          const nx = -dx/d, ny = -dy/d;
+          moveEntity(e, nx*e.speed*dt, ny*e.speed*dt, dt);
+        }
+        e.shotTimer -= dt;
+        if (e.shotTimer <= 0){
+          e.shotTimer = enemyTypes.shooter.shotInterval;
+          // shoot bullet towards player
+          const dirx = (px - e.x), diry = (py - e.y);
+          const len = Math.hypot(dirx,diry) || 1;
+          enemyBullets.push({x: e.x, y: e.y, vx: dirx/len*260, vy: diry/len*260, life: 3, owner:'enemy'});
+          beep(680,0.06,'sine',0.06);
+        }
+      }
+
+      // hit by player bullets handled elsewhere
+      if (e.hp <= 0){
+        // die
+        score += e.score;
+        // spawn small explosion pickup sometimes
+        if (Math.random() < 0.4){
+          pickups.push({id:Date.now(), x:e.x + rnd(-20,20), y:e.y + rnd(-20,20), kind: Math.random()<0.5?'hp':'ammo', w:18,h:18});
+        }
+        // boss death -> victory
+        if (e.isBoss) {
+          victory();
+          return;
+        }
+        enemies.splice(i,1);
+        beep(240,0.08,'square',0.12);
+      }
+    }
+  }
+
+  /* ---------- Bullets update ---------- */
+  function updateBullets(dt){
+    for (let i=bullets.length-1;i>=0;i--){
+      const b = bullets[i];
+      const nx = b.x + b.vx*dt;
+      const ny = b.y + b.vy*dt;
+      // collide with walls
+      if (isObstacleAt(nx,ny)){ bullets.splice(i,1); continue; }
+      b.x = nx; b.y = ny; b.life -= dt;
+      if (b.life <= 0){ bullets.splice(i,1); continue; }
+      // check collision with enemies
+      for (let j=enemies.length-1;j>=0;j--){
+        const e = enemies[j];
+        if (Math.abs(b.x-e.x) < 18 && Math.abs(b.y-e.y) < 18){
+          e.hp -= 12;
+          bullets.splice(i,1);
+          break;
+        }
+      }
+    }
+
+    // enemy bullets
+    for (let i=enemyBullets.length-1;i>=0;i--){
+      const b = enemyBullets[i];
+      const nx = b.x + b.vx*dt;
+      const ny = b.y + b.vy*dt;
+      if (isObstacleAt(nx,ny)){ enemyBullets.splice(i,1); continue; }
+      b.x = nx; b.y = ny; b.life -= dt;
+      if (b.life <= 0){ enemyBullets.splice(i,1); continue; }
+      // hit player
+      if (Math.abs(b.x-player.x) < 18 && Math.abs(b.y-player.y) < 18){
+        player.hp -= 8;
+        enemyBullets.splice(i,1);
+        beep(160,0.06,'triangle',0.08);
+      }
+    }
+  }
+
+  /* ---------- Pickups ---------- */
+  function updatePickups(){
+    for (let i=pickups.length-1;i>=0;i--){
+      const p = pickups[i];
+      if (Math.abs(p.x - player.x) < 20 && Math.abs(p.y - player.y) < 20){
+        if (p.kind === 'hp'){ player.hp = Math.min(player.maxHp, player.hp + 30); score += 2; }
+        else if (p.kind === 'ammo'){ player.ammo += 6; score += 3; }
+        else if (p.kind === 'upgrade'){ player.maxHp += 10; player.hp += 10; player.ammo += 4; score += 8; }
+        else if (p.kind === 'bossKey'){ score += 30; }
+        pickups.splice(i,1); beep(980,0.06,'sine',0.08);
+      }
+    }
+  }
+
+  /* ---------- Rendering ---------- */
+  function worldToScreen(wx,wy, cam){
+    return { x: (wx - cam.x) + CANVAS_W/2, y: (wy - cam.y) + CANVAS_H/2 };
+  }
+
+  function drawTile(x,y,t){
+    const px = x * TILE - 2; const py = y*TILE -2;
+    // subtle tile rendering
+  }
+
+  function render(){
+    // camera centered on player
+    const cam = { x: player.x, y: player.y };
+    // background
+    ctx.fillStyle = '#1b2f1c';
+    ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
+
+    // draw map tiles in visible range
+    const left = Math.max(0, Math.floor((cam.x - CANVAS_W/2)/TILE)-2);
+    const top = Math.max(0, Math.floor((cam.y - CANVAS_H/2)/TILE)-2);
+    const right = Math.min(mapCols-1, Math.floor((cam.x + CANVAS_W/2)/TILE)+2);
+    const bottom = Math.min(mapRows-1, Math.floor((cam.y + CANVAS_H/2)/TILE)+2);
+
+    for (let r=top;r<=bottom;r++){
+      for (let c=left;c<=right;c++){
+        const t = map[r][c];
+        const sx = (c*TILE - cam.x) + CANVAS_W/2;
+        const sy = (r*TILE - cam.y) + CANVAS_H/2;
+        if (t === 0){
+          // grass
+          // subtle noise
+          ctx.fillStyle = ( (c + r) % 2 === 0 ) ? '#3c7b3a' : '#376d33';
+          ctx.fillRect(Math.round(sx), Math.round(sy), TILE, TILE);
+        } else if (t === 1){
+          // wall
+          ctx.fillStyle = '#4b4b5a';
+          ctx.fillRect(Math.round(sx), Math.round(sy), TILE, TILE);
+          ctx.fillStyle = '#22222a';
+          ctx.fillRect(Math.round(sx)+4, Math.round(sy)+4, TILE-8, TILE-8);
+        } else if (t === 2){
+          // water
+          ctx.fillStyle = '#204a70';
+          ctx.fillRect(Math.round(sx), Math.round(sy), TILE, TILE);
+          ctx.fillStyle = 'rgba(255,255,255,0.02)';
+          ctx.fillRect(Math.round(sx)+2, Math.round(sy)+2, TILE-4, TILE-4);
+        }
+        // optional grid lines to give pixel art feel
+      }
+    }
+
+    // draw pickups
+    for (const p of pickups){
+      const s = worldToScreen(p.x, p.y, cam);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      if (p.kind === 'hp') {
+        ctx.fillStyle = '#ff6b6b';
+        ctx.fillRect(-9,-9,18,18);
+        ctx.fillStyle='#fff'; ctx.fillRect(-4,-2,8,4);
+      } else if (p.kind === 'ammo'){
+        ctx.fillStyle = '#ffd166'; ctx.fillRect(-8,-8,16,16);
+        ctx.fillStyle='#a36b00'; ctx.fillRect(-4,-2,8,4);
+      } else if (p.kind === 'upgrade'){
+        ctx.fillStyle = '#7ef0a6'; ctx.fillRect(-9,-9,18,18);
+        ctx.fillStyle='#033e1a'; ctx.fillRect(-4,-4,8,8);
+      } else if (p.kind === 'bossKey'){
+        ctx.fillStyle = '#ffd166'; ctx.fillRect(-9,-9,18,18);
+        ctx.fillStyle='#111'; ctx.fillRect(-3,-2,6,4);
+      }
+      ctx.restore();
+    }
+
+    // draw enemies
+    for (const e of enemies){
+      const s = worldToScreen(e.x, e.y, cam);
+      ctx.drawImage(enemySprites[e.type] || enemySprites.melee, Math.round(s.x-16), Math.round(s.y-16));
+      // hp bar
+      const hpw = clamp(e.hp / e.maxHp, 0, 1) * 28;
+      ctx.fillStyle = '#222';
+      ctx.fillRect(Math.round(s.x-14), Math.round(s.y-20), 28, 4);
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(Math.round(s.x-14), Math.round(s.y-20), hpw, 4);
+    }
+
+    // bullets
+    for (const b of bullets){
+      const s = worldToScreen(b.x, b.y, cam);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(Math.round(s.x-3), Math.round(s.y-3), 6, 6);
+    }
+    for (const b of enemyBullets){
+      const s = worldToScreen(b.x, b.y, cam);
+      ctx.fillStyle = '#ff8b6b';
+      ctx.fillRect(Math.round(s.x-3), Math.round(s.y-3), 6, 6);
+    }
+
+    // player (center)
+    const sprite = player.attacking ? playerSprites.attack : (player.dashTime>0 ? playerSprites.dash : (player.animFrame%2===0?playerSprites.walk1:playerSprites.walk2));
+    ctx.drawImage(sprite, Math.round(CANVAS_W/2 - 16), Math.round(CANVAS_H/2 - 16));
+
+    // player hp overlay (small)
+    // draw some HUD text inside canvas for effect
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(8,8,180,40);
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('HP: ' + Math.round(player.hp) + ' / ' + player.maxHp, 14, 26);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText('Ammo: ' + player.ammo, 14, 42);
+
+    // draw mini compass or objective marker to boss
+    // done separately in minimap canvas
+
+  }
+
+  /* ---------- Mini-map rendering ---------- */
+  function renderMiniMap(){
+    const w = miniCanvas.width, h = miniCanvas.height;
+    miniCtx.fillStyle = '#00110a';
+    miniCtx.fillRect(0,0,w,h);
+    // draw simplified map scaled
+    const sx = w / (mapCols * TILE);
+    const sy = h / (mapRows * TILE);
+    // fill tiles
+    for (let r=0;r<mapRows;r++){
+      for (let c=0;c<mapCols;c++){
+        const t = map[r][c];
+        if (t === 1) miniCtx.fillStyle = '#5b5b6b';
+        else if (t === 2) miniCtx.fillStyle = '#0e3a57';
+        else miniCtx.fillStyle = '#194d2b';
+        miniCtx.fillRect(c*TILE*sx, r*TILE*sy, TILE*sx, TILE*sy);
+      }
+    }
+    // draw pickups
+    for (const p of pickups){
+      miniCtx.fillStyle = (p.kind==='hp'?'#ff6b6b':p.kind==='ammo'?'#ffd166':'#7ef0a6');
+      miniCtx.fillRect((p.x-TILE/2)*sx, (p.y-TILE/2)*sy, TILE*sx*0.7, TILE*sy*0.7);
+    }
+    // draw enemies (red small)
+    for (const e of enemies){
+      miniCtx.fillStyle = e.isBoss ? '#ff00ff' : '#ff8b6b';
+      miniCtx.fillRect((e.x-TILE/2)*sx, (e.y-TILE/2)*sy, TILE*sx*0.7, TILE*sy*0.7);
+    }
+    // draw player (blue)
+    miniCtx.fillStyle = '#0ca5ff';
+    miniCtx.fillRect((player.x-TILE/2)*sx, (player.y-TILE/2)*sy, TILE*sx*0.9, TILE*sy*0.9);
+  }
+
+  /* ---------- Main loop ---------- */
+  function loop(ts){
+    if (!running) return;
+    if (paused) { requestAnimationFrame(loop); return; }
+    const now = ts;
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    // Input movement
+    let dx = 0, dy = 0;
+    if (keys['z']||keys['w']||keys['arrowup']) dy -= 1;
+    if (keys['s']||keys['arrowdown']) dy += 1;
+    if (keys['q']||keys['a']||keys['arrowleft']) dx -= 1;
+    if (keys['d']||keys['arrowright']) dx += 1;
+
+    // sprint if shift held
+    const sprint = keys['shift'] || keys['shiftright'] || keys['shiftleft'];
+    let spd = playerSpeed * (sprint ? sprintMultiplier : 1);
+
+    // dash key
+    if ((keys['k']||keys['shift']) && player.dashCooldown <= 0 && player.dashTime <= 0) {
+      tryDash();
+    }
+
+    // dash movement overrides
+    if (player.dashTime > 0){
+      const dd = player.dashDirection;
+      moveEntity(player, dd.x * dashSpeed * dt, dd.y * dashSpeed * dt, dt);
+      player.dashTime -= dt;
+      if (player.dashTime <= 0){
+        player.dashTime = 0;
+        // small area damage explosion on dash end
+        for (let i=enemies.length-1;i>=0;i--){
+          if (dist(player, enemies[i]) < 42) enemies[i].hp -= 30;
+        }
+        beep(300,0.06,'sawtooth',0.12);
+      }
+    } else {
+      if (dx !== 0 || dy !== 0) {
+        const mag = Math.hypot(dx,dy);
+        moveEntity(player, (dx/mag) * spd * dt, (dy/mag) * spd * dt, dt);
+        player.animTimer += dt;
+        if (player.animTimer > 0.18) { player.animTimer = 0; player.animFrame++; }
+      } else {
+        player.animFrame = 0;
+      }
+    }
+
+    // reduce dash cooldown
+    if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+    dashCdEl.textContent = player.dashCooldown > 0 ? player.dashCooldown.toFixed(1)+'s' : 'Ready';
+
+    // update facing toward mouse
+    player.facing = Math.atan2(mouse.y - CANVAS_H/2, mouse.x - CANVAS_W/2);
+
+    // attack keys
+    if ((keys['j'] || keys[' '] ) && player.attackTimer <= 0) playerAttack();
+
+    // timers
+    if (player.attackTimer > 0) {
+      player.attackTimer -= dt;
+      if (player.attackTimer <= 0) player.attacking = false;
+    }
+
+    // update bullets and enemies
+    updateBullets(dt);
+    updateEnemies(dt);
+    updatePickups();
+
+    // player regen small? optional
+
+    // clamp HP and check death
+    if (player.hp <= 0) { player.hp = 0; gameOver(); return; }
+
+    // update score display and ammo/hp
+    scoreEl.textContent = score;
+    document.getElementById('player-name').textContent = 'Héros';
+    hpFill.style.width = (player.hp/player.maxHp*100) + '%';
+    ammoEl.textContent = player.ammo;
+
+    // render
+    render();
+    renderMiniMap();
+
+    requestAnimationFrame(loop);
+  }
+
+  // spawn additional enemies over time to increase tension
+  setInterval(()=>{
+    if (!running) return;
+    // spawn near random map edge gradually
+    const side = Math.floor(rnd(0,4));
+    let x = TILE*2, y = TILE*2;
+    if (side === 0) { x = TILE*2; y = rnd(TILE*4, (mapRows-4)*TILE); }
+    if (side === 1) { x = (mapCols-3)*TILE; y = rnd(TILE*4, (mapRows-4)*TILE); }
+    if (side === 2) { x = rnd(TILE*4, (mapCols-4)*TILE); y = TILE*2; }
+    if (side === 3) { x = rnd(TILE*4, (mapCols-4)*TILE); y = (mapRows-3)*TILE; }
+    spawnEnemy(Math.random()<0.6 ? 'melee' : 'shooter', x, y);
+  }, 4000);
+
+  /* ---------- Initialization ---------- */
+  readHighscore();
+  // draw initial placeholder on canvas
+  ctx.clearRect(0,0,CANVAS_W,CANVAS_H);
+  ctx.fillStyle = '#08121a';
+  ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
+  ctx.fillStyle = '#fff';
+  ctx.font = '18px sans-serif';
+  ctx.fillText('Chargé — Clique "Start the Quest"', 18, 40);
+
+  // keyboard shortcuts for menu quick start
+  window.addEventListener('keydown', (e)=> {
+    if (e.key === 'Enter' && startCard.style.display !== 'none') startBtn.click();
+  });
+
+  // initial mini map draw (empty)
+  miniCtx.fillStyle = '#00110a';
+  miniCtx.fillRect(0,0,miniCanvas.width, miniCanvas.height);
+
+})();
+</script>
+</body>
+</html>
